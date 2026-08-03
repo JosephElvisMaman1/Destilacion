@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+.venv/
+data/
+outputs/
+.idea/
+.vscode/
+
+# Zip files and extra outputs
+*.zip
+outputs_multiseed/
+outputs_quick/
