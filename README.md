@@ -2,6 +2,26 @@
 
 Proyecto experimental para comparar un modelo profesor, un estudiante entrenado de forma convencional y el mismo estudiante entrenado mediante destilación de conocimiento sobre CIFAR-10.
 
+**Autores:** Jhoel Yovani Ticona Erquinigo · Joseph Elvis Mamani Mendoza
+(Escuela Profesional de Ingeniería de Sistemas, Universidad Nacional del Altiplano, Puno, Perú)
+
+## Artículo (formato IEEE)
+
+El manuscrito en formato IEEE Journal/Transactions se encuentra en [`paper/`](paper/):
+
+- `paper/main.tex` — artículo completo en LaTeX (IEEEtran, español).
+- `paper/referencias.bib` — bibliografía en BibTeX (30 referencias).
+- `paper/figures/` — figuras del experimento.
+
+Compilación local (requiere MiKTeX o TeX Live):
+
+```bash
+cd paper
+latexmk -pdf main.tex
+```
+
+También puede subirse la carpeta `paper/` directamente a Overleaf.
+
 ## Pregunta de investigación
 
 ¿En qué medida la destilación de conocimiento de ResNet50 mejora el rendimiento de MobileNetV3-Small sin incrementar su tamaño ni su latencia de inferencia?

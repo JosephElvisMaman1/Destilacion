@@ -1,0 +1,18 @@
+cff-version: 1.2.0
+message: "Si utiliza este código o resultados, cite este trabajo."
+title: "Destilación de conocimiento para mejorar la eficiencia de MobileNetV3-Small en clasificación de imágenes"
+authors:
+  - family-names: "Ticona Erquinigo"
+    given-names: "Jhoel Yovani"
+    affiliation: "Universidad Nacional del Altiplano, Puno, Perú"
+  - family-names: "Mamani Mendoza"
+    given-names: "Joseph Elvis"
+    affiliation: "Universidad Nacional del Altiplano, Puno, Perú"
+date-released: 2026-07-30
+repository-code: "https://github.com/y0van10/Destilacion"
+keywords:
+  - knowledge distillation
+  - model compression
+  - MobileNetV3
+  - ResNet50
+  - CIFAR-10
