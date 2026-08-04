@@ -14,6 +14,7 @@ from src.models import (
     freeze_teacher_backbone,
     unfreeze_model,
 )
+from src.statistics import paired_mcnemar_analysis
 from src.trainers import save_history, train_distillation, train_supervised
 from src.utils import ensure_directories, save_json, select_device, set_seed
 
@@ -233,6 +234,26 @@ def run_single_seed(
         ),
     ]
     save_comparison(metrics, paths["metrics"])
+
+    print("Comparación pareada (McNemar) base vs destilado...")
+    mcnemar = paired_mcnemar_analysis(
+        {
+            "ResNet50_profesor": teacher,
+            "MobileNetV3_base": baseline,
+            "MobileNetV3_destilado": distilled,
+        },
+        data.test,
+        device,
+        paths["metrics"],
+        baseline_name="MobileNetV3_base",
+        distilled_name="MobileNetV3_destilado",
+    )
+    print(
+        f"  Pares discordantes: {mcnemar['discordant_pairs']} "
+        f"(solo base: {mcnemar['only_a_correct']}, "
+        f"solo destilado: {mcnemar['only_b_correct']}) | "
+        f"p = {mcnemar['p_value']:.2e} ({mcnemar['method']})"
+    )
     for history_path, name in [
         (teacher_history_path, "Profesor ResNet50"),
         (baseline_history_path, "MobileNetV3 convencional"),
@@ -247,6 +268,7 @@ def run_single_seed(
         "distillation_gain_accuracy": metrics[2]["accuracy"] - metrics[1]["accuracy"],
         "distillation_gain_macro_f1": metrics[2]["macro_f1"] - metrics[1]["macro_f1"],
         "compression_ratio_teacher_to_student": metrics[0]["size_mb"] / metrics[2]["size_mb"],
+        "mcnemar_base_vs_distilled": mcnemar,
     }
     save_json(summary, paths["metrics"] / "resumen_experimento.json")
     print("\nResultado de la semilla:")
@@ -267,6 +289,7 @@ def save_aggregate_results(
     for summary in summaries:
         seed = summary["seed"]
         model_rows.extend({"seed": seed, **metrics} for metrics in summary["models"])
+        mcnemar = summary.get("mcnemar_base_vs_distilled", {})
         gain_rows.append(
             {
                 "seed": seed,
@@ -275,6 +298,10 @@ def save_aggregate_results(
                 "compression_ratio_teacher_to_student": summary[
                     "compression_ratio_teacher_to_student"
                 ],
+                "mcnemar_discordant_pairs": mcnemar.get("discordant_pairs"),
+                "mcnemar_only_base_correct": mcnemar.get("only_a_correct"),
+                "mcnemar_only_distilled_correct": mcnemar.get("only_b_correct"),
+                "mcnemar_p_value": mcnemar.get("p_value"),
             }
         )
 
@@ -303,12 +330,26 @@ def save_aggregate_results(
     ]
     model_aggregate.to_csv(aggregate_dir / "resumen_media_desviacion.csv", index=False)
 
-    gain_aggregate = gain_frame.drop(columns="seed").agg(["mean", "std"])
+    gain_metric_columns = [
+        "distillation_gain_accuracy",
+        "distillation_gain_macro_f1",
+        "compression_ratio_teacher_to_student",
+    ]
+    gain_aggregate = gain_frame[gain_metric_columns].agg(["mean", "std"])
     gain_aggregate.to_csv(aggregate_dir / "ganancias_media_desviacion.csv")
+
+    mcnemar_by_seed = [
+        {
+            "seed": summary["seed"],
+            **summary.get("mcnemar_base_vs_distilled", {}),
+        }
+        for summary in summaries
+    ]
 
     aggregate_json = {
         "seeds": seeds,
         "number_of_repetitions": len(seeds),
+        "mcnemar_base_vs_distilled_by_seed": mcnemar_by_seed,
         "models_mean_std": json.loads(model_aggregate.to_json(orient="records")),
         "gains_mean_std": {
             column: {

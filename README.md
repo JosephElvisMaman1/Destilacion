@@ -188,6 +188,14 @@ El archivo `outputs/metrics/resumen_experimento.json` calcula además:
 
 - Ganancia de F1 del estudiante destilado frente al estudiante base.
 - Razón de compresión entre profesor y estudiante.
+- Resultado de la prueba de McNemar entre estudiante base y destilado.
+
+Cada semilla también genera:
+
+- `predicciones_prueba.npz`: etiquetas y predicciones por imagen de los
+  tres modelos, alineadas para análisis pareado.
+- `mcnemar_base_vs_destilado.json`: tabla de concordancia, pares
+  discordantes, estadístico y valor p de la prueba de McNemar.
 
 En el protocolo multisemilla, cada subcarpeta conserva esos mismos archivos.
 Además, `outputs_multiseed/aggregate/` contiene:
