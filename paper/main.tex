@@ -1,0 +1,629 @@
+% =========================================================================
+% Destilación de conocimiento para mejorar la eficiencia de
+% MobileNetV3-Small en clasificación de imágenes
+% Formato: IEEE Journal/Transactions (IEEEtran)
+% Compilar: latexmk -pdf main.tex   (o subir carpeta paper/ a Overleaf)
+% =========================================================================
+\documentclass[journal]{IEEEtran}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish,es-tabla,es-nodecimaldot]{babel}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{siunitx}
+\usepackage{balance}
+\usepackage[hidelinks]{hyperref}
+
+\graphicspath{{figures/}}
+
+% babel-spanish redefine \% con medición de glue que falla en modo
+% matemático junto a IEEEtran; se restaura una definición simple con
+% espacio fino, válida en texto y en matemática.
+\AtBeginDocument{\renewcommand{\%}{\,\char37}}
+
+% Nombres de entornos en español (IEEEtran usa nombres en inglés)
+\addto\captionsspanish{%
+  \renewcommand{\abstractname}{Resumen}%
+  \renewcommand{\IEEEkeywordsname}{Palabras clave}%
+  \renewcommand{\refname}{Referencias}%
+}
+
+\begin{document}
+
+\title{Destilación de conocimiento para mejorar la eficiencia de
+MobileNetV3-Small en clasificación de imágenes}
+
+\author{Jhoel~Yovani~Ticona~Erquinigo,
+        Joseph~Elvis~Mamani~Mendoza%
+\thanks{Los autores pertenecen a la Escuela Profesional de Ingeniería de
+Sistemas, Facultad de Ingeniería Mecánica Eléctrica, Electrónica y
+Sistemas, Universidad Nacional del Altiplano, Puno, Perú
+(correos: [PENDIENTE]; [PENDIENTE]).}%
+\thanks{Manuscrito preparado el 30 de julio de 2026.}}
+
+\markboth{Trabajo Final — Aprendizaje Profundo, Unidad 2, 2026}%
+{Ticona y Mamani: Destilación de conocimiento para MobileNetV3-Small}
+
+\maketitle
+
+\begin{abstract}
+El despliegue de redes neuronales profundas en equipos con recursos
+limitados requirió modelos compactos que conservaran un desempeño
+competitivo. El objetivo fue evaluar el efecto de la destilación de
+conocimiento sobre la capacidad predictiva y la eficiencia de
+MobileNetV3-Small en clasificación de imágenes. Se realizó un experimento
+comparativo con CIFAR-10, ResNet50 como profesor y dos estudiantes de
+arquitectura idéntica: uno convencional y otro entrenado mediante entropía
+cruzada y divergencia de Kullback--Leibler, con temperatura 4 y
+ponderación 0.5. El protocolo se repitió con tres semillas independientes
+y se reportaron media y desviación estándar. ResNet50 obtuvo
+$96.02 \pm 0.40\,\%$ de exactitud; el estudiante convencional alcanzó
+$91.62 \pm 0.29\,\%$ y el destilado $92.89 \pm 0.10\,\%$. La destilación
+incrementó la exactitud en $1.28 \pm 0.34$ puntos porcentuales y el F1
+macro en $1.26 \pm 0.33$ puntos, con ganancias positivas en las tres
+repeticiones y las diez clases. El estudiante mantuvo 1.53 millones de
+parámetros y 5.96~MB, frente a 90.06~MB del profesor, con una razón de
+compresión de 15.11. Se concluyó que la destilación mejoró de forma
+consistente el equilibrio entre desempeño y tamaño bajo el protocolo
+evaluado.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Aprendizaje automático, compresión de modelos, eficiencia computacional,
+redes neuronales, transferencia de aprendizaje.
+\end{IEEEkeywords}
+
+\IEEEpeerreviewmaketitle
+
+\section{Introducción}
+
+\IEEEPARstart{L}{as} redes neuronales profundas constituyen una tecnología
+central para la clasificación de imágenes, pero el aumento de profundidad,
+parámetros y operaciones también incrementa el consumo de memoria y el
+costo de inferencia. Esta tensión limita la incorporación de modelos de
+alta capacidad en computadoras personales, dispositivos móviles y sistemas
+de borde. Las revisiones contemporáneas coinciden en que la destilación de
+conocimiento ofrece una estrategia de compresión flexible porque
+transfiere información predictiva desde un modelo profesor complejo hacia
+un estudiante compacto, sin exigir que ambos compartan exactamente la
+misma arquitectura \cite{alkhulaifi2021,gou2021survey,wang2022review}.
+
+Las arquitecturas eficientes reducen dicho costo mediante convoluciones
+separables, bloques invertidos y mecanismos de atención ligeros.
+MobileNetV3 combina búsqueda de arquitectura, bloques residuales
+invertidos y activaciones eficientes para favorecer el uso en dispositivos
+con restricciones de cómputo \cite{howard2019mobilenetv3}. En contraste,
+las redes residuales permiten entrenar modelos profundos y mantienen una
+elevada capacidad de representación, por lo que ResNet50 resulta apropiada
+como referencia de alto desempeño y como profesor \cite{he2016resnet}. Sin
+embargo, una reducción arquitectónica por sí sola puede disminuir la
+exactitud, especialmente cuando el estudiante aprende únicamente de
+etiquetas duras.
+
+La destilación basada en respuestas fue formalizada como un aprendizaje
+conjunto de las etiquetas verdaderas y las probabilidades suavizadas del
+profesor. La temperatura revela relaciones entre clases que no aparecen en
+una etiqueta uno-de-$N$; esta información, denominada conocimiento oscuro,
+proporciona señales sobre similitudes y errores relativos
+\cite{hinton2015kd}. En términos operativos, el estudiante minimiza una
+pérdida supervisada y una divergencia entre sus distribuciones suavizadas
+y las del profesor. Esta formulación es atractiva porque no modifica la
+arquitectura durante la inferencia y, por tanto, la mejora obtenida no
+añade parámetros al modelo desplegado.
+
+La literatura reciente ha refinado la información contenida en los logits.
+La destilación desacoplada separa el conocimiento de la clase objetivo del
+conocimiento de las clases no objetivo \cite{zhao2022dkd}; la destilación
+multinivel organiza señales en diferentes escalas \cite{jin2023mld}; la
+estandarización de logits controla diferencias de magnitud entre profesor
+y estudiante \cite{sun2024logit}; y la destilación desacoplada a escala
+intenta reducir la ambigüedad semántica \cite{wei2024scaled}. Asimismo, el
+ajuste curricular de la temperatura reconoce que una temperatura fija no
+necesariamente es óptima durante todo el aprendizaje \cite{li2023ctkd}.
+Estos avances muestran que temperatura, ponderación y estructura de la
+pérdida son decisiones experimentales relevantes.
+
+Otra línea transfiere representaciones intermedias. Knowledge Review
+integra información de múltiples niveles del profesor
+\cite{chen2021review}, mientras que el transformador consciente del
+objetivo relaciona componentes espaciales del profesor con mapas del
+estudiante \cite{lin2022tat}. La destilación generativa enmascarada obliga
+a reconstruir porciones de características y amplía la señal de
+aprendizaje \cite{yang2022mgd}. La transferencia de atención de clase
+aporta interpretabilidad sobre las regiones que sustentan la decisión
+\cite{guo2023cat}. Estas propuestas suelen mejorar resultados, aunque
+requieren módulos auxiliares y mayor complejidad que la destilación
+clásica de respuestas.
+
+El desempeño también depende de la relación profesor--estudiante. Un
+profesor más exacto no siempre produce el mejor estudiante si la brecha de
+capacidad es excesiva. Los asistentes intermedios pueden reducir dicha
+brecha \cite{mirzadeh2020ta,son2021densely}, y los \emph{checkpoints} no
+completamente convergidos pueden conservar información útil para el
+estudiante \cite{wang2022checkpoints}. Huang \emph{et al.}
+\cite{huang2021inheritance} plantearon un marco de herencia y exploración,
+mientras que Huang \emph{et al.} \cite{huang2022stronger} analizaron la
+dificultad de aprender de profesores más fuertes. Beyer \emph{et al.}
+\cite{beyer2022} demostraron, además, que la consistencia de vistas y la
+duración del entrenamiento influyen de forma decisiva. Por ello, una
+evaluación responsable debe describir con precisión el protocolo y evitar
+atribuir toda mejora únicamente a la arquitectura.
+
+La búsqueda de estudiantes y el diseño de redes también se han integrado
+con la destilación. SimKD reutiliza el clasificador del profesor para
+reducir la brecha representacional \cite{chen2022simkd}; DisWOT busca
+arquitecturas estudiantiles compatibles sin entrenarlas por completo
+\cite{dong2023diswot}; y DeiT incorpora una señal de destilación para
+entrenar transformadores visuales con eficiencia de datos
+\cite{touvron2021deit}. DearKD propone una destilación temprana eficiente
+para transformadores \cite{chen2022dearkd}. Aunque estas estrategias
+amplían el campo, el esquema clásico sigue siendo una base reproducible y
+adecuada para cuantificar si un estudiante compacto obtiene beneficios sin
+cambiar su costo de inferencia.
+
+Las revisiones más recientes reportan una expansión de la destilación
+hacia clasificación, detección, segmentación y modelos fundacionales
+\cite{moslemi2024survey}. Los estudios empíricos también muestran que las
+características y la selección del conjunto de datos condicionan el
+beneficio obtenido por el estudiante \cite{belinga2024}. En escenarios con
+poca información, la destilación libre de datos intenta sintetizar
+ejemplos y reducir el costo de transferencia \cite{liu2024datafree}. No
+obstante, aún es valioso estudiar configuraciones sencillas y
+reproducibles sobre hardware de consumo, porque la relación entre
+exactitud, tamaño y latencia determina la viabilidad práctica de un
+modelo.
+
+CIFAR-10 ofrece diez categorías equilibradas y un conjunto de prueba
+estandarizado, por lo que permite comparar arquitecturas y analizar
+errores por clase \cite{krizhevsky2009cifar}. A diferencia de métodos que
+incorporan objetivos contrastivos de representación \cite{tian2020crd},
+este trabajo delimitó la intervención a logits suavizados para aislar el
+efecto de una destilación clásica. El vacío abordado fue la falta de una
+evaluación conjunta, bajo un mismo protocolo y en una GPU de consumo, de
+ResNet50, MobileNetV3-Small convencional y MobileNetV3-Small destilado. El
+objetivo fue evaluar el efecto de la destilación sobre exactitud, F1
+macro, parámetros, tamaño y latencia; se planteó que el estudiante
+destilado superaría al convencional sin aumentar su complejidad de
+despliegue.
+
+\section{Materiales y métodos}
+
+\subsection{Diseño de investigación}
+Se realizó una investigación aplicada, cuantitativa y experimental de
+comparación controlada. La variable independiente fue el esquema de
+entrenamiento del estudiante, con dos niveles: entrenamiento supervisado
+convencional y entrenamiento con destilación. Las variables dependientes
+fueron exactitud, precisión macro, exhaustividad macro, F1 macro, número
+de parámetros, tamaño serializado y latencia de inferencia por imagen. Se
+añadió ResNet50 como profesor y referencia superior. El protocolo se
+repitió con las semillas 42, 123 y 2026. Dentro de cada repetición, los
+estudiantes convencional y destilado compartieron arquitectura,
+inicialización, particiones y orden de datos, de modo que la comparación
+fuera pareada respecto de la semilla.
+
+\subsection{Conjunto de datos y partición}
+Se empleó CIFAR-10, compuesto por 60\,000 imágenes RGB de
+$32 \times 32$ píxeles distribuidas uniformemente en diez clases: avión,
+automóvil, ave, gato, ciervo, perro, rana, caballo, barco y camión
+\cite{krizhevsky2009cifar}. Del conjunto original de entrenamiento se
+realizó una división estratificada en 45\,000 imágenes para ajuste y
+5\,000 para validación; las 10\,000 imágenes oficiales de prueba
+permanecieron aisladas hasta la evaluación final. Cada clase aportó 1\,000
+observaciones al conjunto de prueba. Las imágenes fueron redimensionadas a
+$96 \times 96$ píxeles para equilibrar el aprovechamiento de pesos
+preentrenados con la memoria disponible.
+
+Durante el entrenamiento se aplicaron transformaciones aleatorias de
+recorte y volteo horizontal, seguidas de conversión a tensor y
+normalización con estadísticas compatibles con ImageNet. En validación y
+prueba se utilizaron transformaciones deterministas. Esta separación evitó
+que la aleatoriedad del aumento afectara directamente las métricas
+finales. No se recolectaron fotografías propias ni datos personales, y no
+participaron seres humanos o animales; por tanto, el estudio se basó
+exclusivamente en un conjunto público de referencia.
+
+La elección de CIFAR-10 respondió a tres criterios. Primero, su partición
+de prueba oficial permitió mantener un conjunto independiente de tamaño
+suficiente para comparar errores por categoría. Segundo, el equilibrio de
+clases hizo posible interpretar de forma conjunta exactitud y F1 macro sin
+que una clase mayoritaria dominara el resultado. Tercero, su
+disponibilidad pública favoreció la replicación sin recolección local. El
+conjunto también impuso una restricción: sus imágenes de baja resolución
+simplificaron el costo de entrenamiento y no reprodujeron necesariamente
+las condiciones de cámaras, iluminación y fondos de una aplicación real.
+Por este motivo, se utilizó como banco de pruebas metodológico y no como
+evidencia directa de desempeño en un dominio productivo.
+
+\subsection{Arquitecturas}
+El profesor fue ResNet50 con pesos preentrenados en ImageNet. Se sustituyó
+su clasificador por una capa de diez salidas. Durante tres épocas
+iniciales se entrenó únicamente la cabeza con una tasa de aprendizaje de
+0.001; posteriormente se liberó toda la red y se ejecutaron nueve épocas
+de ajuste fino con tasa de 0.0001. Este procedimiento aprovechó
+representaciones generales y adaptó progresivamente la red al dominio de
+CIFAR-10.
+
+El estudiante fue MobileNetV3-Small, también inicializado con pesos de
+ImageNet y con clasificador adaptado a diez clases. El estudiante base se
+optimizó únicamente con entropía cruzada. El estudiante destilado recibió,
+además de las etiquetas, los logits del profesor congelado. Ambos se
+entrenaron con AdamW, tasa inicial de 0.0002, decaimiento de pesos de
+0.0001, lote 32 y un máximo de 20 épocas. Se utilizó reducción de la tasa
+de aprendizaje y detención temprana con paciencia de seis épocas. La
+Tabla~\ref{tab:config} resume la configuración principal.
+
+\begin{table}[!t]
+\caption{Configuración principal del experimento}
+\label{tab:config}
+\centering
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Componente} & \textbf{Configuración} & \textbf{Valor} \\
+\midrule
+Datos & Partición & 45\,000 / 5\,000 / 10\,000 \\
+Entrada & Resolución y lote & $96 \times 96$ px; lote 32 \\
+Profesor & Arquitectura y épocas & ResNet50; 3 cabeza + 9 ajuste \\
+Estudiante & Arquitectura y épocas & MobileNetV3-Small; máx.\ 20 \\
+Repeticiones & Semillas & 3: 42, 123 y 2026 \\
+Destilación & Temperatura y alfa & $T = 4$; $\alpha = 0.5$ \\
+Optimización & Estudiante & AdamW; lr 0.0002; wd 0.0001 \\
+Cómputo & Aceleración & CUDA 11.8; FP16 mixto \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Función de destilación}
+La pérdida del estudiante destilado combinó una componente dura y una
+componente suave. La componente dura fue la entropía cruzada entre los
+logits del estudiante y la etiqueta verdadera. La componente suave fue la
+divergencia de Kullback--Leibler entre las distribuciones del profesor y
+del estudiante después de dividir los logits por la temperatura $T$. Para
+conservar la escala de los gradientes, la divergencia se multiplicó por
+$T^{2}$. La formulación empleada fue
+\begin{equation}
+\mathcal{L} = \alpha\,\mathcal{L}_{\mathrm{CE}}
+            + (1-\alpha)\,T^{2}\,\mathcal{L}_{\mathrm{KL}},
+\label{eq:kd}
+\end{equation}
+con $T = 4$ y $\alpha = 0.5$. El profesor permaneció en modo evaluación y
+sin actualización de gradientes durante toda esta fase. La configuración
+correspondió a destilación fuera de línea basada en respuestas
+\cite{hinton2015kd}.
+
+\subsection{Entrenamiento y reproducibilidad}
+El entrenamiento se ejecutó con PyTorch 2.7.1 y Torchvision 0.22.1 sobre
+Python 3.11.9. Para cada una de las semillas 42, 123 y 2026 se fijó la
+aleatoriedad en Python, NumPy, PyTorch y CUDA. Los modelos se entrenaron
+con precisión mixta automática y se conservó el \emph{checkpoint} asociado
+a la menor pérdida de validación. Los historiales, configuraciones,
+métricas y \emph{checkpoints} se almacenaron en directorios separados por
+semilla. El equipo utilizó Windows, una NVIDIA GeForce RTX 3050 con 6~GB y
+CUDA 11.8.
+
+Dentro de cada semilla, los estudiantes compartieron resolución,
+particiones, transformaciones, inicialización, orden de datos,
+optimizador, tasa de aprendizaje, máximo de épocas y regla de selección
+del \emph{checkpoint}. La diferencia sustantiva fue la pérdida suave y el
+pase del profesor durante el entrenamiento destilado. No se ajustaron
+hiperparámetros con el conjunto de prueba. La prueba rápida produjo
+archivos separados y no se combinó con las ejecuciones completas.
+
+\subsection{Métricas y análisis}
+La exactitud se calculó como la proporción de predicciones correctas. Para
+cada clase se estimaron precisión, exhaustividad y F1; posteriormente se
+obtuvo el promedio macro, adecuado porque las clases presentaron igual
+soporte. El número de parámetros se contó sobre tensores entrenables y no
+entrenables del modelo. El tamaño se calculó serializando el diccionario
+de estado en megabytes. La latencia se midió en CUDA con lote uno,
+calentamiento previo y sincronización de la GPU, repitiendo inferencias
+para reducir el efecto del inicio en frío. Se calculó la razón de
+compresión como parámetros del profesor divididos entre parámetros del
+estudiante. También se compararon matrices de confusión y diferencias de
+F1 por clase.
+
+Las diferencias se expresaron en puntos porcentuales. La reducción
+relativa del error se obtuvo como la diferencia entre las tasas de error
+del estudiante base y el destilado, dividida entre la tasa de error del
+primero. Las métricas de las tres semillas se resumieron mediante media y
+desviación estándar muestral. Dado el número reducido de repeticiones
+($n = 3$), no se aplicaron pruebas de hipótesis ni se afirmó significancia
+estadística.
+
+Para la verificación interna se contrastaron tres niveles de evidencia:
+los historiales de entrenamiento, las métricas agregadas y los reportes
+por clase. Las exactitudes y los promedios macro se recalcularon a partir
+de las predicciones de prueba; las matrices de confusión se revisaron para
+identificar la dirección de los errores; y el número de parámetros y
+tamaño serializado se obtuvieron con el mismo procedimiento para los tres
+modelos. Esta triangulación permitió comprobar que una mejora agregada no
+ocultara una degradación generalizada en categorías particulares. Las
+cifras se redondearon a dos decimales solo para su presentación; los
+cálculos de diferencias utilizaron los valores sin redondear conservados
+en los archivos de resultados.
+
+El análisis multisemilla mantuvo la unidad experimental en cada ejecución
+completa. Primero se calcularon las métricas de prueba por separado;
+después se obtuvo la media aritmética y la desviación estándar muestral
+entre las tres ejecuciones. Para la ganancia pareada se restó, dentro de
+cada semilla, el resultado del estudiante base al resultado del destilado,
+y luego se resumieron esas tres diferencias. Este procedimiento evitó
+confundir la variabilidad entre ejecuciones con la variación entre
+imágenes del conjunto de prueba. Los parámetros y el tamaño se reportaron
+como valores estructurales, pues no variaron entre semillas; la latencia
+sí se resumió por ejecución debido a su sensibilidad al estado del
+sistema.
+
+\section{Resultados y discusión}
+
+\subsection{Convergencia de los modelos}
+ResNet50 completó 12 épocas en las tres repeticiones y seleccionó su menor
+pérdida de validación en las épocas 10, 12 y 6. Su mejor exactitud de
+validación fue $96.48 \pm 0.61\,\%$, con un tiempo medio de entrenamiento
+de $14.03 \pm 0.27$ min. La variación de la época óptima confirmó la
+utilidad de seleccionar \emph{checkpoints} por validación en lugar de
+utilizar automáticamente el último estado.
+
+MobileNetV3-Small convencional ejecutó 20, 18 y 13 épocas, con mejores
+\emph{checkpoints} en las épocas 14, 12 y 7; su mejor exactitud de
+validación fue $92.08 \pm 0.60\,\%$ y requirió $10.06 \pm 2.11$ min. El
+destilado completó 20 épocas en las tres semillas y seleccionó las épocas
+18, 20 y 18; alcanzó $93.13 \pm 0.17\,\%$ y empleó $14.82 \pm 0.05$ min.
+El mayor costo de entrenamiento correspondió al pase adicional del
+profesor, pero no afectó el modelo desplegado. La
+Fig.~\ref{fig:curvas} muestra las curvas medias de validación.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{fig1_curvas_validacion.png}
+\caption{Curvas medias de exactitud de validación en tres semillas.}
+\label{fig:curvas}
+\end{figure}
+
+\subsection{Desempeño global y eficiencia}
+La Tabla~\ref{tab:global} resume la evaluación de las tres semillas sobre
+las 10\,000 imágenes de prueba. ResNet50 obtuvo $96.02 \pm 0.40\,\%$ de
+exactitud y $96.02 \pm 0.39\,\%$ de F1 macro. El estudiante convencional
+logró $91.62 \pm 0.29\,\%$ y $91.61 \pm 0.28\,\%$, respectivamente; el
+destilado alcanzó $92.89 \pm 0.10\,\%$ y $92.88 \pm 0.10\,\%$. La ganancia
+media fue $1.28 \pm 0.34$ puntos de exactitud y $1.26 \pm 0.33$ puntos de
+F1 macro. La reducción relativa del error, calculada con las medias, fue
+$15.23\,\%$.
+
+\begin{table*}[!t]
+\caption{Comparación de desempeño y eficiencia de los modelos}
+\label{tab:global}
+\centering
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+\textbf{Modelo} & \textbf{Exactitud (\%)} & \textbf{F1 macro (\%)} &
+\textbf{Parámetros} & \textbf{Tamaño (MB)} & \textbf{Latencia (ms)} &
+\textbf{Dispositivo} \\
+\midrule
+ResNet50 profesor     & $96.02 \pm 0.40$ & $96.02 \pm 0.39$ & 23\,528\,522 & 90.06 & $4.81 \pm 0.70$ & CUDA \\
+MobileNetV3 base      & $91.62 \pm 0.29$ & $91.61 \pm 0.28$ &  1\,528\,106 &  5.96 & $4.46 \pm 0.63$ & CUDA \\
+MobileNetV3 destilado & $92.89 \pm 0.10$ & $92.88 \pm 0.10$ &  1\,528\,106 &  5.96 & $4.08 \pm 0.13$ & CUDA \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+El estudiante redujo $93.50\,\%$ los parámetros y $93.38\,\%$ el tamaño
+respecto de ResNet50. La razón de compresión fue 15.11 y el destilado
+conservó $96.74\,\%$ de la exactitud media del profesor, con una brecha de
+3.13 puntos. Esta relación respalda la destilación cuando el objetivo es
+recuperar capacidad predictiva manteniendo un estudiante compacto
+\cite{hinton2015kd}.
+
+La latencia media fue $4.08 \pm 0.13$ ms para el destilado y
+$4.46 \pm 0.63$ ms para el base. Esta diferencia no se interpretó como un
+efecto causal de la destilación porque ambos compartieron arquitectura y
+las mediciones estuvieron expuestas a variaciones del sistema. Los valores
+describen exclusivamente la RTX 3050, la entrada y la configuración
+utilizadas; no deben extrapolarse a CPU o dispositivos móviles.
+
+El incremento de exactitud no exigió almacenamiento adicional en el modelo
+final porque el profesor solo intervino durante el ajuste. Esta propiedad
+distinguió la destilación de un ensamble, que requeriría conservar y
+ejecutar varias redes en producción. La igualdad de parámetros entre los
+dos estudiantes confirmó que la ganancia procedió del proceso de
+aprendizaje y no de una ampliación encubierta de la arquitectura. Sin
+embargo, la eficiencia de despliegue no debe reducirse a megabytes y
+milisegundos: una evaluación completa también consideraría memoria de
+activaciones, energía, tiempo de carga, compatibilidad del operador y
+estabilidad bajo diferentes lotes. Esas dimensiones quedaron fuera del
+alcance de la ejecución actual. Las Figs.~\ref{fig:global}
+y~\ref{fig:ganancia} ilustran el desempeño global y la ganancia por
+semilla.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{fig2_desempeno_global.png}
+\caption{Desempeño global medio y dispersión en tres semillas.}
+\label{fig:global}
+\end{figure}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{fig3_ganancia_semillas.png}
+\caption{Ganancia de la destilación en cada semilla.}
+\label{fig:ganancia}
+\end{figure}
+
+\subsection{Comportamiento por clase}
+El estudiante destilado mejoró el F1 medio en las diez clases. Los
+incrementos más altos correspondieron a perro (2.24 puntos), gato (2.22) y
+ave (1.76), categorías con menor F1 inicial y mayor margen de
+recuperación. Las demás ganancias oscilaron entre 0.67 y 1.08 puntos. La
+consistencia por clase complementó la mejora global, aunque el diseño
+basado en logits no permitió atribuir causalmente el cambio a
+características visuales específicas. La Tabla~\ref{tab:clases} y la
+Fig.~\ref{fig:clases} presentan el detalle por categoría.
+
+\begin{table}[!t]
+\caption{F1 por clase y cambio producido por la destilación}
+\label{tab:clases}
+\centering
+\begin{tabular}{@{}lccc@{}}
+\toprule
+\textbf{Clase} & \textbf{F1 base (\%)} & \textbf{F1 destilado (\%)} &
+\textbf{Cambio (pts)} \\
+\midrule
+Avión     & $93.29 \pm 0.48$ & $94.35 \pm 0.28$ & $+1.06$ \\
+Automóvil & $95.10 \pm 0.13$ & $95.99 \pm 0.07$ & $+0.89$ \\
+Ave       & $90.56 \pm 0.74$ & $92.32 \pm 0.28$ & $+1.76$ \\
+Gato      & $81.96 \pm 1.14$ & $84.18 \pm 0.59$ & $+2.22$ \\
+Ciervo    & $91.58 \pm 0.43$ & $92.65 \pm 0.42$ & $+1.08$ \\
+Perro     & $84.61 \pm 0.86$ & $86.84 \pm 0.69$ & $+2.24$ \\
+Rana      & $94.50 \pm 0.25$ & $95.45 \pm 0.14$ & $+0.95$ \\
+Caballo   & $94.72 \pm 0.74$ & $95.39 \pm 0.28$ & $+0.67$ \\
+Barco     & $95.41 \pm 0.04$ & $96.43 \pm 0.34$ & $+1.02$ \\
+Camión    & $94.40 \pm 0.37$ & $95.15 \pm 0.29$ & $+0.75$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{fig4_f1_por_clase.png}
+\caption{F1 medio por clase en tres semillas.}
+\label{fig:clases}
+\end{figure}
+
+\subsection{Discusión con trabajos previos}
+La mejora del estudiante fue positiva en las tres semillas y apoyó la
+premisa de que las probabilidades suavizadas contienen información
+adicional a las etiquetas. El incremento fue moderado, pero se obtuvo sin
+modificar MobileNetV3-Small. El resultado fue compatible con Belinga
+\emph{et al.} \cite{belinga2024} y con las revisiones de Gou \emph{et al.}
+\cite{gou2021survey} y Wang y Yoon \cite{wang2022review}, que describieron
+la destilación como un mecanismo para recuperar capacidad predictiva en
+estudiantes compactos.
+
+El resultado también fue compatible con métodos recientes centrados en
+logits. DKD separa la contribución de la clase objetivo \cite{zhao2022dkd},
+MLD explota logits en varios niveles \cite{jin2023mld} y la
+estandarización controla escalas internas \cite{sun2024logit}. Aunque
+tales métodos reportan mejoras superiores en varios escenarios, introducen
+componentes que no se evaluaron aquí. El presente experimento utilizó una
+formulación deliberadamente simple, de modo que su aporte radicó en la
+comparación controlada y reproducible sobre hardware de consumo, no en
+proponer una nueva función de pérdida.
+
+Los mejores \emph{checkpoints} del profesor aparecieron en las épocas 10,
+12 y 6, mientras que los del destilado aparecieron en 18, 20 y 18. Este
+patrón sugirió que el estudiante aún podía beneficiarse de programaciones
+más prolongadas en alguna repetición. Beyer \emph{et al.} \cite{beyer2022}
+destacaron la influencia de la duración y la consistencia; cualquier
+extensión deberá predefinirse y evaluarse en un protocolo nuevo, sin
+seleccionar decisiones después de observar la prueba.
+
+La brecha media de 3.13 puntos porcentuales entre profesor y destilado
+evidenció que una parte del conocimiento no fue transferida. Los
+asistentes de profesor han sido propuestos para brechas amplias
+\cite{mirzadeh2020ta,son2021densely}, mientras que SimKD reutiliza el
+clasificador del profesor \cite{chen2022simkd} y DisWOT busca estudiantes
+compatibles \cite{dong2023diswot}. Tales alternativas son extensiones
+razonables, pero aumentarían condiciones y costo experimental.
+
+Las mejoras mayores en categorías visualmente próximas sugirieron que el
+profesor transfirió relaciones entre clases. Esta interpretación coincide
+con la motivación de la destilación contrastiva \cite{tian2020crd} y con
+métodos de características y atención
+\cite{chen2021review,guo2023cat,lin2022tat,yang2022mgd}. Sin embargo, el
+diseño basado solo en logits no permitió atribuir causalmente la mejora a
+regiones o características específicas. La inspección de mapas de
+activación podría aportar evidencia complementaria en trabajos futuros.
+
+El tamaño de 5.96~MB y los 1.53 millones de parámetros confirmaron la
+ventaja estructural de MobileNetV3-Small descrita por Howard \emph{et al.}
+\cite{howard2019mobilenetv3}. El profesor mantuvo una exactitud superior
+gracias a su capacidad residual \cite{he2016resnet}, pero requirió
+aproximadamente quince veces más parámetros. La utilidad práctica
+dependió, por tanto, del umbral de exactitud y del dispositivo objetivo.
+Para una aplicación sensible a errores podría preferirse el profesor; para
+escenarios de almacenamiento restringido, el estudiante destilado ofreció
+un compromiso más favorable.
+
+Desde una perspectiva de uso, el resultado no demostró todavía que el
+estudiante pudiera ejecutarse con igual rendimiento en un teléfono o
+sistema embebido. Sí demostró una condición previa: fue posible recuperar
+parte de la brecha predictiva sin aumentar el archivo ni los parámetros
+que tendrían que desplegarse. Esta distinción es relevante para proyectos
+desarrollados con recursos limitados, donde el entrenamiento puede
+realizarse una vez en una GPU de consumo y la inferencia repetirse
+posteriormente en equipos menos potentes. Para convertir este hallazgo en
+una recomendación de ingeniería sería necesario exportar el modelo a un
+formato de despliegue, comprobar equivalencia numérica y medirlo
+directamente en el dispositivo objetivo.
+
+La baja dispersión del estudiante destilado fue otro resultado descriptivo
+relevante: su desviación estándar de exactitud fue 0.10 puntos, frente a
+0.29 del estudiante base. Este patrón no prueba que la destilación reduzca
+la varianza en general, porque solo se realizaron tres ejecuciones, pero
+muestra que la ganancia no dependió de una única semilla favorable. De
+hecho, los incrementos de exactitud fueron 0.88, 1.46 y 1.49 puntos para
+las semillas 42, 123 y 2026. La repetición con más semillas permitiría
+estimar con mayor precisión la distribución de esas diferencias y
+determinar si la estabilidad observada persiste.
+
+Entre las limitaciones se encontraron solo tres repeticiones, un conjunto
+de datos, una pareja profesor--estudiante y una medición de latencia
+restringida a una GPU. Tampoco se evaluaron energía, memoria pico,
+cuantización, CPU ni sensibilidad a $T$ y $\alpha$. CIFAR-10 posee
+imágenes pequeñas y equilibradas, y los pesos de ImageNet pudieron influir
+en el desempeño. Estas limitaciones restringieron la generalización del
+valor exacto de la ganancia, aunque no invalidaron la comparación interna.
+
+La validez interna estuvo expuesta a aleatoriedad residual de CUDA. La
+validez de constructo estuvo limitada por representar eficiencia mediante
+parámetros, tamaño y latencia; la externa, por CIFAR-10 y una sola GPU.
+Con $n = 3$, la media y desviación estándar describieron dispersión, pero
+no sustentaron una afirmación de significancia estadística. Futuras
+investigaciones deberán incluir más semillas, una comparación pareada de
+predicciones, otro conjunto de datos y otra arquitectura, pruebas en CPU y
+un análisis predefinido de temperatura y ponderación.
+
+\section{Conclusiones}
+La destilación de conocimiento mejoró consistentemente MobileNetV3-Small:
+en tres semillas, la exactitud aumentó de $91.62 \pm 0.29\,\%$ a
+$92.89 \pm 0.10\,\%$ y el F1 macro de $91.61 \pm 0.28\,\%$ a
+$92.88 \pm 0.10\,\%$. Las ganancias fueron positivas en las tres
+repeticiones y las diez clases, sin modificar los 1.53 millones de
+parámetros ni los 5.96~MB del estudiante. Frente a ResNet50, el modelo
+compacto redujo $93.50\,\%$ los parámetros, alcanzó una razón de
+compresión de 15.11 y conservó $96.74\,\%$ de la exactitud media del
+profesor. Los resultados respaldaron la destilación clásica como
+alternativa práctica bajo el protocolo evaluado; sin embargo, tres
+semillas, un conjunto de datos y mediciones en una sola GPU todavía
+limitan la generalización y no permiten afirmar significancia estadística.
+
+\section*{Agradecimientos}
+A la Escuela Profesional de Ingeniería de Sistemas de la Universidad
+Nacional del Altiplano por el contexto académico para el desarrollo del
+estudio. Asesoría académica: [POR CONFIRMAR].
+
+\section*{Declaraciones}
+\textbf{Conflicto de intereses:} los autores declaran que no existe ningún
+tipo de conflicto de interés relacionado con el tema del trabajo.
+\textbf{Financiamiento:} los autores no recibieron patrocinio externo; los
+recursos computacionales utilizados fueron propios.
+\textbf{Contribución de autoría:} Jhoel Yovani Ticona Erquinigo:
+conceptualización, curación de datos, análisis formal, investigación,
+metodología, software, validación, visualización, redacción del borrador
+original. Joseph Elvis Mamani Mendoza: análisis formal, validación,
+visualización, redacción, revisión y edición del manuscrito.
+\textbf{Uso de inteligencia artificial:} se utilizaron herramientas de
+inteligencia artificial generativa como apoyo para estructurar código,
+organizar el manuscrito y revisar la redacción. Los autores ejecutaron el
+experimento, verificaron los valores reportados y asumen la
+responsabilidad íntegra por el contenido y las conclusiones.
+\textbf{Disponibilidad de datos:} CIFAR-10 es un conjunto público. El
+código, configuraciones, historiales, métricas y figuras están
+disponibles en \url{https://github.com/y0van10/Destilacion}.
+
+\balance
+\bibliographystyle{IEEEtran}
+\bibliography{referencias}
+
+\end{document}
